@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **Training now works on DeepLabCut 3.0.x (stable).** Two breaks vs
+  3.0.0rc14, both hit from the GUI's create-project → train flow:
+  (1) `DLCProject.train()` wrote the TensorFlow-only `multi_step` key into
+  `pytorch_config.yaml`; rc14 ignored it, 3.0.0+ validates the file
+  strictly and refuses to train (`ValidationError … multi_step: Extra
+  inputs are not permitted`). It is now written only on DLC2. (2)
+  `deeplabcut.create_new_project` returns a `Path` on 3.0.2, which
+  crashed `rebase_to_config` (`TypeError: argument of type 'WindowsPath'
+  is not iterable`); now coerced to `str`. Verified end-to-end (create
+  project → create_training_dataset → train 1 epoch) on 3.0.2 and rc13.
+  Reported by an external user, 2026-10-29.
 - **`RangePredictor` inference no longer leaks ~100 MB of host memory
   per `inference()` call.** DLC 3's async inference pipeline
   (`InferenceConfig.multithreading.enabled`, on by default since

@@ -233,10 +233,12 @@ class DLCProject:
             # lets DLC's first attempt succeed instead, which skips a
             # full copy of every video (3-16 GB apiece on pia02).
             with symlink_as_hardlink():
-                config_path = _dlcloader.deeplabcut.create_new_project(
+                # DLC 3.0.x returns a Path here (rc14 and earlier: str);
+                # downstream (rebase_to_config) does string checks.
+                config_path = str(_dlcloader.deeplabcut.create_new_project(
                     name, experimenter, videos, working_directory=path,
                     copy_videos=False,
-                )
+                ))
             project_videos_dir = Path(config_path).parent / "videos"
             in_project_paths = link_or_copy_videos_into_project(
                 project_videos_dir,
@@ -990,20 +992,27 @@ class DLCProject:
             self: For method chaining.
 
         Note:
-            Custom learning rate schedule: [0.005@10k, 0.02@350k, 0.002@425k, 0.001@1M]
+            Custom learning rate schedule (DLC2 / TensorFlow only):
+            [0.005@10k, 0.02@350k, 0.002@425k, 0.001@1M]. DLC3 uses the
+            scheduler from its own pytorch_config.yaml.
         """
         maxiters = kwargs.pop("maxiters", 500000)
         max_snapshots_to_keep = kwargs.pop("max_snapshots_to_keep", 20)
-        cfg_file = self.get_pose_cfg_file()
-        self.edit_config(
-            cfg_file,
-            multi_step=[
-                [0.005, 10000],
-                [0.02, 350000],
-                [0.002, 425000],
-                [0.001, 1000000],
-            ],
-        )
+        if not _dlcloader.DLC3:
+            # ``multi_step`` is a TensorFlow pose_cfg.yaml key. DLC3 has no
+            # such key (its schedule lives under ``runner.scheduler``):
+            # <=3.0.0rc14 silently ignored it, and 3.0.0+ validates
+            # pytorch_config.yaml strictly and refuses to train
+            # ("multi_step: Extra inputs are not permitted").
+            self.edit_config(
+                self.get_pose_cfg_file(),
+                multi_step=[
+                    [0.005, 10000],
+                    [0.02, 350000],
+                    [0.002, 425000],
+                    [0.001, 1000000],
+                ],
+            )
         _dlcloader.deeplabcut.train_network(
             self.config_path,
             maxiters=maxiters,
